@@ -1,99 +1,73 @@
 # Enterprise Usage Monitoring & Admin Platform
 
-This project is a usage monitoring and administration platform that enables users to interact with a Groq LLM while tracking token usage and associated costs. It features a modern React frontend and a robust FastAPI backend.
+**GitHub Repository:** [https://github.com/Padmanabhk27/Usage-Monitoring-LLM.git](https://github.com/Padmanabhk27/Usage-Monitoring-LLM.git)
 
-## Table of Contents
-- [System Design](#system-design)
-- [API Structure](#api-structure)
-- [Data Modeling](#data-modeling)
-- [Setup & Installation](#setup--installation)
-- [Assumptions](#assumptions)
-- [Future Improvements](#future-improvements)
+## 1. Overall System Design
 
-## System Design
+The platform is designed as a modern web application enabling users to interact with the Groq Large Language Model (LLM) while providing strict Token usage monitoring and administrative control.
 
-The system follows a standard Client-Server architecture:
+**Architecture:** Client-Server
+-   **Frontend:** A Single Page Application (SPA) built with **React (Vite)**. It utilizes **TailwindCSS** for responsive styling and **Chart.js** for visualizing usage data. It communicates with the backend via a REST API.
+-   **Backend:** A high-performance web API built with **Python FastAPI**. It serves as the bridge between the frontend, the database, and the external Groq API. It handles authentication, request proxying, cost calculation, and logging.
+-   **Database:** **SQLite** is used for persistent storage of user credentials, profiles, and immutable interaction logs.
 
--   **Frontend**: Built with **React** (Vite), using **TailwindCSS** for styling and **Chart.js** for visualization. It provides two main views:
-    -   **User Chat**: A clean interface for interacting with the LLM.
-    -   **Admin Dashboard**: A restricted area displaying aggregated usage statistics, cost estimations, and user activity tables.
--   **Backend**: Built with **FastAPI** (Python). It handles authentication, proxying requests to Groq, logging interactions to the database, and serving aggregated stats.
--   **Database**: **SQLite** is used for simplicity and portability. It stores user profiles and interaction logs.
+## 2. API Structure
 
-## API Structure
+The backend API is compartmentalized into three primary functionality groups:
 
-The API is organized into three main routers:
+### Authentication (`/api/auth`)
+-   `POST /api/auth/register`: Registers a new user with email and password.
+-   `POST /api/auth/token`: Authenticates a user and returns a JWT access token for session management.
 
--   **Auth** (`/api/auth`)
-    -   `POST /register`: Create a new user account.
-    -   `POST /token`: Login to receive a JWT access token.
--   **Chat** (`/api/chat`)
-    -   `POST /send`: Send a message to the LLM. This endpoint calls the Groq API, calculates token usage/cost, and saves the interaction to the DB.
--   **Admin** (`/api/admin`)
-    -   `GET /stats`: Global usage statistics (Total tokens, Total cost).
-    -   `GET /users-usage`: Per-user breakdown of usage.
+### Chat Interface (`/api/chat`)
+-   `POST /api/chat/send`: The core interaction endpoint. It accepts a user query, forwards it to the Groq API, calculates the Token cost of the request and response, and logs the transaction to the database before returning the LLM's response.
 
-## Data Modeling
+### Admin Dashboard (`/api/admin`)
+-   `GET /api/admin/stats`: Retrieves aggregated platform statistics, including total tokens consumed and total estimated cost.
+-   `GET /api/admin/users-usage`: Returns a detailed breakdown of token usage and costs per user.
+-   `GET /api/admin/users`: Retrieves a list of all registered users.
+-   `POST /api/admin/users`: Creates a new user with specific roles (Admin/User).
+-   `PUT /api/admin/users/{user_id}`: Updates an existing user's details (email, role, status).
+-   `DELETE /api/admin/users/{user_id}`: Deletes a user account.
 
-We use SQLAlchemy with the following schema:
+## 3. Data Modeling Approach
 
-1.  **User**:
-    -   `id`, `email`, `hashed_password`, `role` (admin/user), `is_active`
-2.  **Interaction**:
-    -   `id`, `user_id` (FK), `query`, `response`
-    -   `prompt_tokens`, `completion_tokens`, `total_tokens`
-    -   `cost`, `timestamp`
+The application uses **SQLAlchemy** ORM to map Python classes to database tables. The schema is designed for relational integrity and efficient querying of usage stats.
 
-## Setup & Installation
+### User Model (`users` table)
+-   `id`: Primary Key.
+-   `email`: Unique identifier for login.
+-   `hashed_password`: Securely stored password hash.
+-   `role`: Defines access level (`user` or `admin`).
+-   `is_active`: Boolean flag to enable/disable access.
+-   `interactions`: Relationship linking a user to their chat history.
 
-### Prerequisites
--   Python 3.8+
--   Node.js 16+ (Required for frontend)
--   Groq API Key
+### Interaction Model (`interactions` table)
+-   `id`: Primary Key.
+-   `user_id`: Foreign Key linking to the `User` model.
+-   `query`: The text prompt sent by the user.
+-   `response`: The text completion text received from the LLM.
+-   `prompt_tokens`: Count of tokens in the input.
+-   `completion_tokens`: Count of tokens in the output.
+-   `total_tokens`: Sum of prompt and completion tokens.
+-   `cost`: Financial cost calculated based on token counts.
+-   `timestamp`: Date and time of the interaction.
 
-### Backend Setup
-1.  Navigate to the `backend` directory.
-2.  Create a `.env` file and add your Groq API key:
-    ```
-    GROQ_API_KEY=your_api_key_here
-    ```
-3.  Create a virtual environment and install dependencies:
-    ```bash
-    python -m venv venv
-    # Windows
-    .\venv\Scripts\activate
-    # Mac/Linux
-    source venv/bin/activate
-    
-    pip install -r requirements.txt
-    ```
-4.  Run the server:
-    ```bash
-    # Run from the root directory (c:/Users/Admin/Desktop/B2)
-    python -m uvicorn backend.main:app --reload
-    ```
-    The API will be available at `http://localhost:8000`. API Docs at `http://localhost:8000/docs`.
+## 4. Assumptions Made
 
-### Frontend Setup
-1.  Navigate to the `frontend` directory.
-2.  Install dependencies:
-    ```bash
-    npm install
-    ```
-3.  Run the development server:
-    ```bash
-    npm run dev
-    ```
-4.  Open `http://localhost:5173` in your browser.
+-   **Pricing Model**: The application calculates cost based on a fixed rate assumption for the Llama3-70b model (approx. $0.59 per 1M input tokens and $0.79 per 1M output tokens). This is a placeholder and can be updated for different models.
+-   **Single Admin Origin**: It is assumed that the first user or a specifically seeded user acts as the Super Admin. Subsequent admins are promoted by granular updates.
+-   **Currency**: All costs are calculated and displayed in USD ($).
+-   **Environment**: SQLite is assumed sufficient for the current scale usage. For high-volume production, this would be migrated to PostgreSQL or MySQL.
 
-## Assumptions
--   **Pricing**: Costs are estimated based on hardcoded rates for Llama3-70b (approx. $0.59/$0.79 per 1M tokens) as a placeholder.
--   **Authentication**: Simple JWT auth. The first user registered is not automatically admin; you may need to manually update the role in the DB or use a seed script for a true admin.
--   **Environment**: SQLite is sufficient for this demonstration.
+## 5. How Dummy Data is Used
 
-## Future Improvements
--   **Real-time updates**: Use WebSockets for live usage tracking.
--   **More Granular Roles**: Elaborate RBAC.
--   **Date Filtering**: Allow admins to filter usage by date range.
--   **Stream Responses**: Support streaming for the chat interface.
+**No pre-generated dummy data is used for the core functionality.** 
+The application relies entirely on **live interaction data**. When a user types a message and sends it to the LLM, the real token counts and real responses are captured and stored in the database. The Admin dashboard visualizations reflect this actual usage history, ensuring the monitoring is authentic to the user's activity.
 
+## 6. Future Improvements
+
+-   **Real-time WebSocket Updates**: Implementing WebSockets to push usage updates to the admin dashboard instantly without requiring a page refresh.
+-   **Granular RBAC**: Expanding the permission system to allow for custom roles beyond just 'Admin' and 'User' (e.g., 'Auditor', 'Finance Manager').
+-   **Date Range Filtering**: Adding global date pickers to the dashboard to filter usage reports by specific timeframes (e.g., "Last 30 Days", "Custom Range").
+-   **Export Functionality**: Enabling admins to export usage reports to CSV or PDF formats.
